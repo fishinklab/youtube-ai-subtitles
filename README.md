@@ -9,7 +9,7 @@
 ## 最短安装路径
 
 ```bash
-git clone https://github.com/imfishink/youtube-ai-subtitles.git
+git clone https://github.com/fishinklab/youtube-ai-subtitles.git
 cd youtube-ai-subtitles
 npm install
 npm run build:release

@@ -12,5 +12,5 @@
 If you discover a security or privacy issue (such as credential leakage, unsafe DOM injection, or permission misuse):
 
 1. Please **do not** open a public issue with exploit details or sensitive logs.
-2. Report it privately via GitHub Security Advisories on this repository once published, or contact the maintainer (`imfishink`).
+2. Report it privately via GitHub Security Advisories on this repository, or contact the maintainer (`fishinklab`).
 3. Include minimal reproduction steps and affected versions; we will investigate and address confirmed issues promptly.

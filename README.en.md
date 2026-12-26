@@ -9,7 +9,7 @@ A zero-backend Chrome extension (Manifest V3) that turns YouTube auto-captions i
 ## Quick Start
 
 ```bash
-git clone https://github.com/imfishink/youtube-ai-subtitles.git
+git clone https://github.com/fishinklab/youtube-ai-subtitles.git
 cd youtube-ai-subtitles
 npm install
 npm run build:release

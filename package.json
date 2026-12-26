@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "description": "Chrome extension for bilingual YouTube subtitles with Gemini translation and SRT export.",
   "license": "MIT",
-  "homepage": "https://github.com/imfishink/youtube-ai-subtitles#readme",
+  "homepage": "https://github.com/fishinklab/youtube-ai-subtitles#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/imfishink/youtube-ai-subtitles.git"
+    "url": "https://github.com/fishinklab/youtube-ai-subtitles.git"
   },
   "bugs": {
-    "url": "https://github.com/imfishink/youtube-ai-subtitles/issues"
+    "url": "https://github.com/fishinklab/youtube-ai-subtitles/issues"
   },
   "keywords": ["chrome-extension", "youtube", "subtitles", "gemini", "translation", "bilingual"],
   "type": "module",
