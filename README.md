@@ -1,12 +1,12 @@
 # youtube-ai-subtitles
 
-![YouTube AI Subtitles demo](./docs/screenshots/demo-translate.gif)
+![YouTube AI Subtitles 演示动图](./docs/screenshots/demo-translate.gif)
 
-A zero-backend Chrome extension (Manifest V3) that turns YouTube auto-captions into word-level synced bilingual subtitles with your own Gemini API key. Manual trigger only.
+一个零后端的 Chrome 扩展（Manifest V3）：用你自己的 Gemini API Key，把 YouTube 稀碎的自动字幕变成词级毫秒同步、单行断句舒服的双语精翻字幕，默认静默，手动点击才触发。
 
-English | [简体中文](./README.zh-CN.md)
+简体中文 | [English](README.en.md)
 
-## Quick Start
+## 最短安装路径
 
 ```bash
 git clone https://github.com/imfishink/youtube-ai-subtitles.git
@@ -15,104 +15,104 @@ npm install
 npm run build:release
 ```
 
-1. Open `chrome://extensions`, enable Developer mode, click Load unpacked, and select `dist/`.
-2. Open the extension popup, paste your Gemini API key in Settings, and click Test Connection.
-3. Refresh YouTube, open any video with captions, and click `✦ AI 精翻` (or press `Alt+T`).
+1. 打开 `chrome://extensions`，开启右上角开发者模式，点加载已解压的扩展程序并选中 `dist/`。
+2. 点开插件弹窗，切到设置页粘贴 Gemini API Key，点测试连接。
+3. 刷新 YouTube 页面，打开任意带字幕的视频，点播放器右下角的 `✦ AI 精翻`（或按 `Alt+T`）。
 
-## Requirements
+## 环境要求
 
-- Chrome or Chromium 111+
-- Node.js 20.19+ (v20) or 22.12+ (for local build)
-- A Google Gemini API key from [Google AI Studio](https://aistudio.google.com/api-keys)
-  - Free tier works on eligible projects and models (see [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
-  - Eligible Google AI Pro / Ultra subscribers can also claim monthly Google Cloud and Gemini API credits via [Google Developer Program Benefits](https://developers.google.com/profile/help/benefits) and link Cloud Billing in AI Studio.
+- Chrome 或 Chromium 111+
+- Node.js 20.19+（20 系列）或 22.12+（本地构建用）
+- 一个自备的 Google Gemini API Key，可在 [Google AI Studio](https://aistudio.google.com/api-keys) 创建
+  - 免费层可在符合条件的项目与模型下使用，限额以 [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits) 为准。
+  - 合资格的 Google AI Pro / Ultra 会员也可通过 [Google Developer Program 福利页](https://developers.google.com/profile/help/benefits) 领取每月 Cloud 与 Gemini API 抵扣额度，并在 AI Studio 绑定到对应项目计费。
 
-## Features
+## 详细功能
 
-### Word-Level JSON3 Sync (~12 ms Avg Offset)
+### 词级 JSON3 毫秒同步（实测平均偏差 12 ms）
 
-YouTube often requests translated caption URLs containing `tlang=...`, while plain fallback requests can return empty `HTTP 200` bodies. The `MAIN`-world bridge keeps the player's native auth parameters and strips `tlang` to recover the original English word-level `json3` track, with `srv3` / XML and modern `get_panel` millisecond sync-table fallbacks.
+YouTube 播放器开着机翻时经常会请求带 `tlang=...` 的字幕地址，而外部直接抓基础地址又很容易拿到 200 空体。插件在页面 `MAIN` 世界拦截播放器原生字幕请求，保留原有鉴权参数并去掉 `tlang`，直接恢复原始英文词级毫秒 `json3` 轨，同时兼容 `srv3` / XML 与现代 `get_panel` 毫秒同步表兜底。
 
-Subtitles render through `requestVideoFrameCallback` (`metadata.mediaTime`) with RAF fallback, handling pause/resume, `1x` to `2x` playback speed, and scrubbing cleanly. Per-cue content alignment checks catch translation drift even when cue IDs stay sequential.
+字幕层通过 `requestVideoFrameCallback`（`metadata.mediaTime`）按视频渲染帧同步，并带 RAF 回退，暂停恢复、`1x` 到 `2x` 倍速和拖动进度条都能紧跟画面；再叠一层逐条内容对齐校验，防止模型编号连续但译文串行。
 
-Measured on a real 155 s English video across 71 cue transitions: 12 ms average offset, 161 ms max offset, and 0 cues over 400 ms against native English CC.
+在一条 155 秒的真实英文视频上实测全片 71 次换句：相对原生英文 CC 平均偏差 12 ms，最大偏差 161 ms，没有超过 400 ms 的条目。
 
-### Netflix-Style Single-Line Phrasing
+### Netflix 级单行短句断句
 
-Real inter-word silence gaps longer than 300 ms are passed to Gemini as `pauseBeforeMs` together with five phrasing rules: keep semantic chunks intact, aim for 12 to 18 Chinese characters per single line, trim spoken fillers (`um`, `uh`, `you know`), follow natural Chinese clause order, and drop redundant trailing commas and periods while keeping `?` and `!`.
+词间超过 300 ms 的真实语音停顿会作为 `pauseBeforeMs` 传给模型，同时写入五条影视字幕断句约束：按完整意群断句、中文单行控制在 12 到 18 字、精炼 `um / uh / you know` 这类无意义口水词、按中文自然语序组织，并且句尾去掉多余的逗号和句号（只保留问号和感叹号）。
 
-Post-processing splits long cues only at strong punctuation, conjunctions, or real pauses without leaving dangling particles, and merges short orphan tails under 5 characters and 1.2 s without crossing long silences.
+后处理只在强标点、从句连词和真实停顿处切分，不在中文的/了/把/在/以及/和或英文虚词后悬空切断，并自动把少于 5 字且短于 1.2 秒的孤儿碎尾并回合理邻句（不跨长静音）。
 
-### Compact `{i,z}` Protocol and 3-Way Concurrency (~5.9x Faster)
+### 极简 `{i,z}` 协议与 3 路受控并发（基准提速约 5.9 倍）
 
-Instead of asking the model to echo the full English transcript back, the extension streams only `{ i, z }` (`anchor id` and Chinese line) via `streamGenerateContent?alt=sse`, while English lines reuse the lightly normalized word-level source track.
+既然每条输入锚点已经锁定，就不必让模型把整片英文原样再抄一遍。插件通过 `streamGenerateContent?alt=sse` 只流式吐出极简的 `{ i, z }`（锚点编号与中文译文），英文行直接复用轻量规整后的原词级字幕轨。
 
-The chunker sends a 1.5-minute playhead-first chunk first, then streams remaining 3 to 4 minute chunks with 2 to 3 sentences of read-only overlap context at 3-way controlled concurrency.
+分段时会先围绕当前播放位置切出 1.5 分钟首屏块优先发出，其余部分按 3 到 4 分钟分块、附带前后 2 到 3 句只读上下文重叠，以 3 路受控并发跑完。
 
-In a 15-minute synthetic benchmark (450 cues, fixed simulated SSE throughput): output characters drop by 69.1% (`34,438` to `10,635`), output tokens drop by 58.1% (`10,805` to `4,525`, `o200k_base`), mid-video playhead latency drops from 9.23 s to 0.31 s, and full-video time drops from 17.25 s to 2.90 s (~5.9x faster).
+在 15 分钟 450 句的合成基准测试中（同等模拟 SSE 吞吐）：输出字符减少 69.1%（`34,438` 降至 `10,635`），Token 减少 58.1%（`10,805` 降至 `4,525`，按 `o200k_base` 计数），第 8 分钟中途点击的首句耗时从 9.23 秒降到 0.31 秒，整片耗时从 17.25 秒降到 2.90 秒（约 5.9 倍）。
 
-### Background Queue, Rate-Limit Backoff, and Local Cache
+### 关页后台续跑、限流退避与本地缓存
 
-- Translation runs in the MV3 Service Worker queue with active heartbeats and `chrome.storage.local` progress snapshots. You can close the video tab immediately after clicking translate, track progress in the popup, cancel any job via `AbortController`, or re-open the video to re-attach mid-stream.
-- Completed tracks are cached locally in IndexedDB (500-video LRU). Clicking a finished video in the popup opens or focuses the tab with instant cached bilingual subtitles and 0 new API calls. Standard `.srt` export is available in bilingual, Chinese-only, and English-only modes.
-- Raw Google `error.message` details are sanitized (never leaking API keys) so `limit: 0`, daily RPD limits, and transient RPM limits are easy to tell apart. On HTTP 429 or 503, concurrency drops to 1, honoring official `RetryInfo.retryDelay` / `Retry-After` headers or exponential backoff, with automatic fallback to another available model from `/v1beta/models` if congestion persists.
+- 翻译任务跑在 MV3 Service Worker 队列里，活跃期带心跳保活并把进度持久化到 `chrome.storage.local`。点完精翻可以直接关掉当前 YouTube 标签页，在弹窗里看实时进度、随时通过 `AbortController` 取消任务，中途重新打开视频也能无缝认领正在跑的进度。
+- 翻完的字幕自动存进本机 IndexedDB（上限 500 条 LRU）。在弹窗点击已翻译完的视频卡片，会直接切回或新开对应 YouTube 页面并 0 请求秒开双语字幕，浮层菜单里也支持一键导出双语、纯中文或仅英文的标准 `.srt`。
+- 报错时脱敏保留 Google 原始 `error.message`（绝不泄露 Key），一眼看清是 `limit: 0` 未绑计费、日配额用完还是临时 RPM 限流。遇到 HTTP 429 或 503 时，自动将并发降为 1，按官方 `RetryInfo.retryDelay` / `Retry-After` 或指数退避重试；主模型持续拥堵时自动从账号 `/v1beta/models` 列表切换备选模型，单块失败也只保留该块原文而不清零整片。
 
-### Frameless Transparency and Adaptive Scaling
+### 0% 全透明无框与自适应字号
 
-Background opacity defaults to `0%` with fine outline shadows so subtitles stay legible on both dark scenes and pure-white slides. Quick presets (`0%` / `45%` / `75%`) and a `0%` to `95%` slider live inside the player popover, and `ResizeObserver` scales font sizes proportionally across miniplayer, default, theater, and fullscreen sizes.
+默认背景透明度是 0%，没有厚卡片和毛玻璃遮挡，靠细黑轮廓与双层柔影在暗色画面和纯白 PPT 代码页上都能看清；浮层里提供 0% / 45% / 75% 三档快捷底色和滑块微调。`ResizeObserver` 会按播放器宽高自动缩放字号，在迷你窗、默认窗、剧场模式和全屏下都保持顺眼比例。
 
-![Dark scene popover and transparent subtitles](./docs/screenshots/player-dark-transparent.png)
+![暗色画面全透明双语字幕与浮层菜单](./docs/screenshots/player-dark-transparent.png)
 
-![Light code slide subtitle legibility](./docs/screenshots/player-light-legibility.png)
+![纯白代码画面字幕可读性](./docs/screenshots/player-light-legibility.png)
 
-![Popup background task center](./docs/screenshots/popup-task-center.png)
+![Popup 后台任务中心](./docs/screenshots/popup-task-center.png)
 
-### Permissions and Data Flow
+### 权限与数据去向
 
-- Direct browser-to-Google requests: all translation calls go straight from the extension Service Worker to `https://generativelanguage.googleapis.com` via the `x-goog-api-key` header. Zero intermediary servers and zero telemetry.
-- Local-only storage: your API key stays in `chrome.storage.local` (never `storage.sync`), and cached subtitles stay in local IndexedDB.
-- Minimal permissions: `storage` plus `host_permissions` for `https://www.youtube.com/*` and `https://generativelanguage.googleapis.com/*` only. No `<all_urls>` or `tabs` permission.
+- 浏览器直连 Google 官方接口：所有翻译请求都从本地扩展 Service Worker 通过 `x-goog-api-key` 请求头直连 `https://generativelanguage.googleapis.com`，没有中转服务器，没有统计埋点。
+- 纯本地存储：API Key 只存在本机 `chrome.storage.local`（不写入 `storage.sync`），字幕缓存只存在本机 IndexedDB。
+- 最小化权限：清单只声明 `storage`，以及 `https://www.youtube.com/*` 与 `https://generativelanguage.googleapis.com/*` 两个域名，不申请 `<all_urls>` 或 `tabs` 权限。
 
-See [SECURITY.md](./SECURITY.md) for security reporting and [CONTRIBUTING.md](./CONTRIBUTING.md) for local development scripts (`npm run typecheck`, `npm test`, `npm run build`).
+安全问题反馈方式见 [SECURITY.md](./SECURITY.md)，本地开发与测试命令（`npm run typecheck`、`npm test`、`npm run build`）见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## FAQ
 
 <details>
-<summary>Does it automatically translate every YouTube video I open?</summary>
+<summary>打开每个 YouTube 视频都会自动翻译、悄悄扣额度吗？</summary>
 
-No. The extension stays completely silent when you browse YouTube and sends zero requests until you click `✦ AI 精翻` or press `Alt+T`. If a video already exists in your local IndexedDB cache, cached subtitles load directly with zero API cost.
+不会。平时刷 YouTube 插件完全静默，不发任何请求；只有你手动点 `✦ AI 精翻` 或按 `Alt+T` 才会开始翻译。已经翻过的视频会直接读本机 IndexedDB 缓存，不会重复扣费。
 </details>
 
 <details>
-<summary>What happens if I close the YouTube tab right after clicking translate?</summary>
+<summary>点完精翻之后关掉当前视频标签页，翻译会中断吗？</summary>
 
-Nothing breaks. Translation runs inside the MV3 Service Worker queue, not inside the page script. You can track live progress in the extension popup and click the completed card later to jump back with cached subtitles ready.
+不会。翻译任务跑在后台 Service Worker 队列里，关掉当前页面也会继续跑完并自动存进缓存。点右上角插件图标就能看实时进度，翻完后点一下卡片直接跳回去看。
 </details>
 
 <details>
-<summary>Why do I see HTTP 429 with limit: 0 when testing connection?</summary>
+<summary>测试连接时报错 HTTP 429 并出现 limit: 0 怎么办？</summary>
 
-`limit: 0` usually means the Google Cloud project behind your API key is not linked to an active billing profile, or the selected model (such as `gemini-4-neon`) is paid-tier only. Check your project tier in [Google AI Studio Rate Limits](https://aistudio.google.com/rate-limit) or click Test Connection to let the extension pick an available model automatically.
+`limit: 0` 通常代表这个 API Key 所属的 Google Cloud 项目还没有绑定计费账号，或者当前选中的模型（比如 `gemini-4-neon`）不支持免费层。可以打开 [Google AI Studio Rate Limits](https://aistudio.google.com/rate-limit) 确认项目档位，或者直接点一下测试连接让插件自动匹配可用模型。
 </details>
 
 <details>
-<summary>Can it translate videos that have no native YouTube captions at all?</summary>
+<summary>完全没有原生字幕的视频能翻译吗？</summary>
 
-Not in the current version. To keep the extension zero-backend and avoid external audio downloads, it relies on YouTube's manual captions, auto-generated captions, or transcript panel. Videos with no captions show a disabled notice without spending API quota.
+当前版本还不支持。为了保持纯前端零后端、不折腾音频下载，插件只处理 YouTube 自带人工字幕、自动生成字幕或转写面板的视频。检测到没有原生字幕时会灰显提示，不会浪费 API 额度。
 </details>
 
 <details>
-<summary>What is the difference between npm run build and npm run build:release?</summary>
+<summary>npm run build 和 npm run build:release 有什么区别？</summary>
 
-`npm run build` is for local development and includes an unpacked hot-reload helper (`dist/build-meta.json`). `npm run build:release` strips all development hot-reload code and metadata to produce a clean release bundle.
+`npm run build` 是本地开发模式，会写入 `dist/build-meta.json` 并启用未打包热重载；日常自用或打包分享请使用 `npm run build:release`，它会自动剔除所有开发热重载代码和元文件。
 </details>
 
 <details>
-<summary>Where is my Gemini API key stored?</summary>
+<summary>我的 Gemini API Key 会上传到别的地方吗？</summary>
 
-Only in your browser's local `chrome.storage.local`. It is never synced to cloud storage, never put into URL query strings, and never sent to any third-party server.
+不会。Key 只保存在你本机浏览器的 `chrome.storage.local` 中，不同步到云端，不拼在 URL 参数里，也只通过请求头直接发给 Google 官方 API。
 </details>
 
-## License
+## 开源许可
 
-Released under the [MIT License](./LICENSE).
+本项目基于 [MIT License](./LICENSE) 开源。
