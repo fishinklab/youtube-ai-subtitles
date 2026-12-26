@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube AI 精翻字幕</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./main.js"></script>
+</head>
+<body>
+  <main class="popup-shell">
+    <header class="popup-top">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">✦</span>
+        <div class="brand-text">
+          <h1>YouTube AI 精翻字幕</h1>
+          <p>直连 Gemini API · 零中转服务器</p>
+        </div>
+      </div>
+      <div class="status-chip" role="status" data-state="unconfigured" title="当前 Key 与模型的连接测试状态">
+        <span class="status-dot" aria-hidden="true"></span><span id="status-text">未配置</span>
+      </div>
+    </header>
+
+    <nav aria-label="弹窗页面">
+      <button aria-controls="tasks" aria-pressed="false">任务<span id="badge" hidden></span></button>
+      <button aria-controls="settings" aria-pressed="true">设置</button>
+    </nav>
+    <div id="tasks" class="popup-body" hidden>
+      <p id="task-feedback" class="feedback" role="status" hidden></p>
+      <section id="active-section" hidden>
+        <h2>翻译任务</h2>
+        <div id="active"></div>
+      </section>
+      <section>
+        <h2>已翻译完</h2>
+        <div id="completed"></div>
+        <p id="empty" hidden>还没有已精翻的视频。在任意 YouTube 视频右下角点 ✦ AI 精翻，即使关闭页面也会在后台自动完成。</p>
+      </section>
+    </div>
+    <div class="popup-body" id="settings">
+      <form class="field-group" id="connection-form" novalidate>
+        <div class="field-label">
+          <label for="api-key">Gemini API Key</label>
+          <span class="field-sub">Google AI Studio</span>
+        </div>
+        <div class="input-row">
+          <div class="input-box">
+            <input id="api-key" type="password" placeholder="粘贴 Gemini API Key"
+              autocomplete="off" spellcheck="false" aria-describedby="key-note">
+            <button class="visibility-toggle" id="toggle-key" type="button" aria-label="显示 API Key" aria-controls="api-key">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>
+                <path class="eye-slash" d="m4 4 16 16"/>
+              </svg>
+            </button>
+          </div>
+          <button class="btn-primary" id="test-connection" type="submit">测试连接</button>
+        </div>
+        <p class="safe-note" id="key-note">Key 仅存于本机浏览器（chrome.storage.local），绝不上传任何第三方服务器。</p>
+        <p class="feedback" id="connection-feedback" role="status" hidden></p>
+      </form>
+
+      <section class="field-group" aria-labelledby="model-label">
+        <div class="field-label">
+          <h2 id="model-label">精翻模型</h2>
+          <span class="field-sub" id="model-hint">可随时切换</span>
+        </div>
+        <div class="model-grid" role="group" aria-labelledby="model-label">
+          <label class="model-card">
+            <input class="visually-hidden" type="radio" name="preset-model" value="gemini-3.8-flash" checked>
+            <span class="model-name">Gemini 3.8 Flash</span>
+            <span class="model-meta">默认 · 快速省额度</span>
+          </label>
+          <label class="model-card">
+            <input class="visually-hidden" type="radio" name="preset-model" value="gemini-4-neon">
+            <span class="model-name">Gemini 4 Neon</span>
+            <span class="model-meta">深度 · 旗舰精翻</span>
+          </label>
+        </div>
+        <input class="custom-model" id="custom-model" type="text" aria-label="自定义模型 ID（可选）"
+          aria-describedby="model-hint" placeholder="自定义模型 ID（可选）：例如 gemini-4-hydrogen"
+          list="available-models" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <datalist id="available-models"></datalist>
+      </section>
+
+      <section class="field-group" aria-labelledby="preferences-label">
+        <div class="field-label">
+          <h2 id="preferences-label">默认偏好</h2>
+          <span class="field-sub" title="一键触发精翻或切换字幕">快捷键 Alt+T</span>
+        </div>
+        <label class="pref-row">
+          <span>默认字幕模式</span>
+          <select id="subtitle-mode">
+            <option value="bilingual">中英双语</option>
+            <option value="chinese">纯中文</option>
+            <option value="english">仅英文</option>
+            <option value="native" hidden>原版</option>
+          </select>
+        </label>
+        <label class="pref-row">
+          <span>双语顺序</span>
+          <select id="subtitle-order">
+            <option value="chinese-first">上中下英</option>
+            <option value="english-first">上英下中</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="field-group" aria-label="本地缓存">
+        <div class="cache-box">
+          <div class="cache-info">
+            <strong id="cache-count" aria-live="polite">本地字幕缓存：0 条视频</strong>
+            <p>IndexedDB 上限 500 条 · 防重复扣费</p>
+          </div>
+          <button class="btn-ghost" id="clear-cache" type="button">清空缓存</button>
+        </div>
+        <p class="feedback" id="cache-feedback" role="status" hidden></p>
+      </section>
+      <p class="feedback" id="settings-feedback" role="status" hidden></p>
+    </div>
+  </main>
+</body>
+</html>
