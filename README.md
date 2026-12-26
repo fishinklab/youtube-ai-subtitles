@@ -1,16 +1,12 @@
 # youtube-ai-subtitles
 
+![YouTube AI Subtitles demo](./docs/screenshots/demo-translate.gif)
+
+A zero-backend Chrome extension (Manifest V3) that turns YouTube auto-captions into word-level synced bilingual subtitles with your own Gemini API key. Manual trigger only.
+
 English | [简体中文](./README.zh-CN.md)
 
-A zero-backend Chrome extension (Manifest V3) that turns YouTube captions into word-level synced bilingual subtitles using your own Gemini API key. Manual trigger only: opening a video sends zero requests until you click translate.
-
-![Dark scene frameless transparent bilingual subtitles](./docs/screenshots/player-dark-transparent.png)
-
-## Quick Start (3 Steps)
-
-Requires Node.js 20.19+ (v20) or 22.12+, and Chrome / Chromium 111+.
-
-### 1. Build and Load Unpacked
+## Quick Start
 
 ```bash
 git clone https://github.com/imfishink/youtube-ai-subtitles.git
@@ -19,76 +15,104 @@ npm install
 npm run build:release
 ```
 
-1. Open `chrome://extensions` and turn on Developer mode.
-2. Click Load unpacked and select the generated `dist/` folder.
-3. Refresh any open YouTube tabs.
+1. Open `chrome://extensions`, enable Developer mode, click Load unpacked, and select `dist/`.
+2. Open the extension popup, paste your Gemini API key in Settings, and click Test Connection.
+3. Refresh YouTube, open any video with captions, and click `✦ AI 精翻` (or press `Alt+T`).
 
-`npm run build:release` strips local development hot-reload code and build metadata, leaving a clean extension bundle.
+## Requirements
 
-### 2. Add Your Gemini API Key
+- Chrome or Chromium 111+
+- Node.js 20.19+ (v20) or 22.12+ (for local build)
+- A Google Gemini API key from [Google AI Studio](https://aistudio.google.com/api-keys)
+  - Free tier works on eligible projects and models (see [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
+  - Eligible Google AI Pro / Ultra subscribers can also claim monthly Google Cloud and Gemini API credits via [Google Developer Program Benefits](https://developers.google.com/profile/help/benefits) and link Cloud Billing in AI Studio.
 
-1. Create a key in [Google AI Studio](https://aistudio.google.com/api-keys).
-   - Free tier works on eligible models and projects (see [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
-   - Eligible Google AI Pro / Ultra subscribers can also claim monthly Cloud & Gemini API credits via [Google Developer Program Benefits](https://developers.google.com/profile/help/benefits) and attach them to Cloud Billing in AI Studio.
-2. Open the extension popup, go to Settings, paste your key, and click Test Connection.
-   - Presets default to `gemini-3.8-flash` (fast) and `gemini-4-neon` (deep), with custom model ID support.
-   - Connection testing checks `GET /v1beta/models` and automatically switches to an available model if the selected preset is unavailable on your project.
-
-### 3. Translate on YouTube
-
-Open any YouTube video with captions and click `✦ AI 精翻` in the bottom-right player bar (or press `Alt+T`). You can switch tabs or close the video right away, track live progress in the popup, and click any completed video to jump back with cached subtitles.
-
-## How It Works
+## Features
 
 ### Word-Level JSON3 Sync (~12 ms Avg Offset)
 
-YouTube players often request translated caption tracks with `tlang=...`, while unauthenticated fallback fetches can return empty bodies. The `MAIN`-world bridge preserves the player's native caption request parameters and strips `tlang` to recover the original English word-level `json3` track, with `srv3` / XML and modern `get_panel` millisecond sync-table fallbacks. Subtitles render via `requestVideoFrameCallback` (`metadata.mediaTime`) with per-cue content alignment checks.
+YouTube often requests translated caption URLs containing `tlang=...`, while plain fallback requests can return empty `HTTP 200` bodies. The `MAIN`-world bridge keeps the player's native auth parameters and strips `tlang` to recover the original English word-level `json3` track, with `srv3` / XML and modern `get_panel` millisecond sync-table fallbacks.
+
+Subtitles render through `requestVideoFrameCallback` (`metadata.mediaTime`) with RAF fallback, handling pause/resume, `1x` to `2x` playback speed, and scrubbing cleanly. Per-cue content alignment checks catch translation drift even when cue IDs stay sequential.
 
 Measured on a real 155 s English video across 71 cue transitions: 12 ms average offset, 161 ms max offset, and 0 cues over 400 ms against native English CC.
 
 ### Netflix-Style Single-Line Phrasing
 
-Inter-word silence gaps longer than 300 ms are passed to the model as `pauseBeforeMs` alongside five phrasing rules: keep semantic chunks intact, aim for 12–18 Chinese characters per single line, trim spoken fillers (`um`, `uh`, `you know`), follow natural Chinese clause order, and drop redundant trailing commas and periods while keeping `?` and `!`. Post-processing splits long lines only at strong punctuation, conjunctions, or real pauses without leaving dangling particles, and merges short orphan tails under 5 characters and 1.2 s without crossing long silences.
+Real inter-word silence gaps longer than 300 ms are passed to Gemini as `pauseBeforeMs` together with five phrasing rules: keep semantic chunks intact, aim for 12 to 18 Chinese characters per single line, trim spoken fillers (`um`, `uh`, `you know`), follow natural Chinese clause order, and drop redundant trailing commas and periods while keeping `?` and `!`.
 
-### Compact `{i,z}` Output and 3-Way Concurrency (~5.9x Faster)
+Post-processing splits long cues only at strong punctuation, conjunctions, or real pauses without leaving dangling particles, and merges short orphan tails under 5 characters and 1.2 s without crossing long silences.
 
-Rather than asking the model to echo the full English transcript back, the prompt streams only `{ i, z }` (`anchor id` and Chinese line) over `streamGenerateContent?alt=sse`, while English lines reuse the lightly normalized word-level source track. The chunker sends a 1.5-minute playhead-first chunk first, then streams remaining 3–4 minute chunks with 2–3 sentences of read-only overlap context at 3-way controlled concurrency.
+### Compact `{i,z}` Protocol and 3-Way Concurrency (~5.9x Faster)
 
-In a 15-minute synthetic benchmark (450 cues, fixed simulated SSE throughput): output characters drop by 69.1% (`34,438` to `10,635`), output tokens drop by 58.1% (`10,805` to `4,525`, `o200k_base`), mid-video playhead cue latency drops from 9.23 s to 0.31 s, and full-video time drops from 17.25 s to 2.90 s (~5.9x faster).
+Instead of asking the model to echo the full English transcript back, the extension streams only `{ i, z }` (`anchor id` and Chinese line) via `streamGenerateContent?alt=sse`, while English lines reuse the lightly normalized word-level source track.
 
-### Rate-Limit Backoff and Background Queue
+The chunker sends a 1.5-minute playhead-first chunk first, then streams remaining 3 to 4 minute chunks with 2 to 3 sentences of read-only overlap context at 3-way controlled concurrency.
 
-- Raw Google `error.message` details are sanitized (never exposing keys) and surfaced directly so you can tell `limit: 0`, daily RPD exhaustion, and transient RPM limits apart.
-- On HTTP 429 or 503, concurrency drops to 1, honoring official `RetryInfo.retryDelay` / `Retry-After` headers or exponential backoff, and falling back to another available model from `/v1beta/models` if the primary model stays congested. Partial failures keep already-translated chunks playable instead of clearing the whole video.
-- Jobs run in the MV3 Service Worker queue with active heartbeats, `chrome.storage.local` progress snapshots, `AbortController` cancellation, tab re-attach (`ATTACH_TRANSLATION`), IndexedDB caching (500-video LRU), and one-click `.srt` export.
+In a 15-minute synthetic benchmark (450 cues, fixed simulated SSE throughput): output characters drop by 69.1% (`34,438` to `10,635`), output tokens drop by 58.1% (`10,805` to `4,525`, `o200k_base`), mid-video playhead latency drops from 9.23 s to 0.31 s, and full-video time drops from 17.25 s to 2.90 s (~5.9x faster).
+
+### Background Queue, Rate-Limit Backoff, and Local Cache
+
+- Translation runs in the MV3 Service Worker queue with active heartbeats and `chrome.storage.local` progress snapshots. You can close the video tab immediately after clicking translate, track progress in the popup, cancel any job via `AbortController`, or re-open the video to re-attach mid-stream.
+- Completed tracks are cached locally in IndexedDB (500-video LRU). Clicking a finished video in the popup opens or focuses the tab with instant cached bilingual subtitles and 0 new API calls. Standard `.srt` export is available in bilingual, Chinese-only, and English-only modes.
+- Raw Google `error.message` details are sanitized (never leaking API keys) so `limit: 0`, daily RPD limits, and transient RPM limits are easy to tell apart. On HTTP 429 or 503, concurrency drops to 1, honoring official `RetryInfo.retryDelay` / `Retry-After` headers or exponential backoff, with automatic fallback to another available model from `/v1beta/models` if congestion persists.
 
 ### Frameless Transparency and Adaptive Scaling
 
-Background opacity defaults to `0%` with fine outline shadows so text stays readable over pure-white slides and dark scenes alike, with quick presets (`0%` / `45%` / `75%`) and a `0%–95%` slider. `ResizeObserver` scales font sizes proportionally across miniplayer, default, theater, and fullscreen layouts (`min(width * 2.5%, height * 4.5%) * userScale`).
+Background opacity defaults to `0%` with fine outline shadows so subtitles stay legible on both dark scenes and pure-white slides. Quick presets (`0%` / `45%` / `75%`) and a `0%` to `95%` slider live inside the player popover, and `ResizeObserver` scales font sizes proportionally across miniplayer, default, theater, and fullscreen sizes.
 
-| Pure White Code Slide (0% Background) | Popup Background Task Center |
-|---|---|
-| ![Light scene subtitle legibility](./docs/screenshots/player-light-legibility.png) | ![Popup Task Center](./docs/screenshots/popup-task-center.png) |
+![Dark scene popover and transparent subtitles](./docs/screenshots/player-dark-transparent.png)
 
-## Permissions and Data Flow
+![Light code slide subtitle legibility](./docs/screenshots/player-light-legibility.png)
 
-- **Direct browser-to-Google requests**: Caption translation calls go straight from the extension Service Worker to `https://generativelanguage.googleapis.com` using the `x-goog-api-key` header. There is no proxy server and no telemetry.
-- **Local storage only**: Your API key stays in `chrome.storage.local` (never `storage.sync`). Translated subtitle tracks stay locally in IndexedDB.
-- **Minimal manifest permissions**:
-  - `storage`: local settings and background task snapshots.
-  - `host_permissions`: `https://www.youtube.com/*` and `https://generativelanguage.googleapis.com/*` only. No `<all_urls>` or `tabs` permission.
+![Popup background task center](./docs/screenshots/popup-task-center.png)
 
-See [SECURITY.md](./SECURITY.md) for reporting security issues.
+### Permissions and Data Flow
 
-## Development
+- Direct browser-to-Google requests: all translation calls go straight from the extension Service Worker to `https://generativelanguage.googleapis.com` via the `x-goog-api-key` header. Zero intermediary servers and zero telemetry.
+- Local-only storage: your API key stays in `chrome.storage.local` (never `storage.sync`), and cached subtitles stay in local IndexedDB.
+- Minimal permissions: `storage` plus `host_permissions` for `https://www.youtube.com/*` and `https://generativelanguage.googleapis.com/*` only. No `<all_urls>` or `tabs` permission.
 
-```bash
-npm ci                # install lockfile dependencies
-npm run typecheck     # TypeScript check
-npm test              # run 261 Vitest unit tests
-npm run build         # development build (enables unpacked hot-reload)
-npm run build:release # clean release build (strips dev hot-reload)
-```
+See [SECURITY.md](./SECURITY.md) for security reporting and [CONTRIBUTING.md](./CONTRIBUTING.md) for local development scripts (`npm run typecheck`, `npm test`, `npm run build`).
 
-Source code: [https://github.com/imfishink/youtube-ai-subtitles](https://github.com/imfishink/youtube-ai-subtitles)  
-Contributions: [CONTRIBUTING.md](./CONTRIBUTING.md) · License: [MIT](./LICENSE)
+## FAQ
+
+<details>
+<summary>Does it automatically translate every YouTube video I open?</summary>
+
+No. The extension stays completely silent when you browse YouTube and sends zero requests until you click `✦ AI 精翻` or press `Alt+T`. If a video already exists in your local IndexedDB cache, cached subtitles load directly with zero API cost.
+</details>
+
+<details>
+<summary>What happens if I close the YouTube tab right after clicking translate?</summary>
+
+Nothing breaks. Translation runs inside the MV3 Service Worker queue, not inside the page script. You can track live progress in the extension popup and click the completed card later to jump back with cached subtitles ready.
+</details>
+
+<details>
+<summary>Why do I see HTTP 429 with limit: 0 when testing connection?</summary>
+
+`limit: 0` usually means the Google Cloud project behind your API key is not linked to an active billing profile, or the selected model (such as `gemini-4-neon`) is paid-tier only. Check your project tier in [Google AI Studio Rate Limits](https://aistudio.google.com/rate-limit) or click Test Connection to let the extension pick an available model automatically.
+</details>
+
+<details>
+<summary>Can it translate videos that have no native YouTube captions at all?</summary>
+
+Not in the current version. To keep the extension zero-backend and avoid external audio downloads, it relies on YouTube's manual captions, auto-generated captions, or transcript panel. Videos with no captions show a disabled notice without spending API quota.
+</details>
+
+<details>
+<summary>What is the difference between npm run build and npm run build:release?</summary>
+
+`npm run build` is for local development and includes an unpacked hot-reload helper (`dist/build-meta.json`). `npm run build:release` strips all development hot-reload code and metadata to produce a clean release bundle.
+</details>
+
+<details>
+<summary>Where is my Gemini API key stored?</summary>
+
+Only in your browser's local `chrome.storage.local`. It is never synced to cloud storage, never put into URL query strings, and never sent to any third-party server.
+</details>
+
+## License
+
+Released under the [MIT License](./LICENSE).

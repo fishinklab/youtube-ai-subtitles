@@ -1,16 +1,12 @@
 # youtube-ai-subtitles
 
+![YouTube AI Subtitles 演示动图](./docs/screenshots/demo-translate.gif)
+
+一个零后端的 Chrome 扩展（Manifest V3）：用你自己的 Gemini API Key，把 YouTube 稀碎的自动字幕变成词级毫秒同步、单行断句舒服的双语精翻字幕，默认静默，手动点击才触发。
+
 [English](./README.md) | 简体中文
 
-一个零后端的 Chrome 扩展（Manifest V3）：用你自己的 Gemini API Key，把 YouTube 稀碎的自动字幕变成词级毫秒同步、单行断句舒服的双语精翻字幕。默认完全静默，只有手动点击精翻才会发请求扣额度。
-
-![暗色画面全透明双语字幕](./docs/screenshots/player-dark-transparent.png)
-
-## 3 步快速安装
-
-需要 Node.js 20.19+（20 系列）或 22.12+，以及 Chrome / Chromium 111+。
-
-### 1. 构建并加载到 Chrome
+## 最短安装路径
 
 ```bash
 git clone https://github.com/imfishink/youtube-ai-subtitles.git
@@ -19,76 +15,104 @@ npm install
 npm run build:release
 ```
 
-1. 打开 `chrome://extensions`，打开右上角开发者模式。
-2. 点击加载已解压的扩展程序，选中刚刚生成的 `dist/` 目录。
-3. 刷新已经打开的 YouTube 标签页。
+1. 打开 `chrome://extensions`，开启右上角开发者模式，点加载已解压的扩展程序并选中 `dist/`。
+2. 点开插件弹窗，切到设置页粘贴 Gemini API Key，点测试连接。
+3. 刷新 YouTube 页面，打开任意带字幕的视频，点播放器右下角的 `✦ AI 精翻`（或按 `Alt+T`）。
 
-`npm run build:release` 会自动剔除本地开发用的热重载代码和构建元文件，产出干净的发布包。
+## 环境要求
 
-### 2. 填入你的 Gemini API Key
+- Chrome 或 Chromium 111+
+- Node.js 20.19+（20 系列）或 22.12+（本地构建用）
+- 一个自备的 Google Gemini API Key，可在 [Google AI Studio](https://aistudio.google.com/api-keys) 创建
+  - 免费层可在符合条件的项目与模型下使用，限额以 [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits) 为准。
+  - 合资格的 Google AI Pro / Ultra 会员也可通过 [Google Developer Program 福利页](https://developers.google.com/profile/help/benefits) 领取每月 Cloud 与 Gemini API 抵扣额度，并在 AI Studio 绑定到对应项目计费。
 
-1. 前往 [Google AI Studio](https://aistudio.google.com/api-keys) 创建并复制一个 API Key。
-   - 免费层可在符合条件的项目与模型下直接使用，限额见 [Gemini API Rate Limits](https://ai.google.dev/gemini-api/docs/rate-limits)。
-   - 合资格的 Google AI Pro / Ultra 会员也可以通过 [Google Developer Program 福利页](https://developers.google.com/profile/help/benefits) 领取每月 Cloud 与 Gemini API 抵扣额度，并在 AI Studio 绑定到对应项目计费。
-2. 点开浏览器右上角插件弹窗，切到设置页，粘贴 Key 后点测试连接。
-   - 预设默认为 `gemini-3.8-flash`（快速）和 `gemini-4-neon`（深度），同时支持填写自定义模型 ID。
-   - 测试连接会拉取当前项目的 `/v1beta/models` 列表；若所选模型在当前项目不可用，会自动匹配并切换至可用模型。
-
-### 3. 在 YouTube 使用
-
-打开任意自带字幕的 YouTube 视频，点播放器右下角的 `✦ AI 精翻`（或按 `Alt+T`）即可开始。点完可以直接切走或关掉当前视频页，在弹窗里看后台实时进度；翻完后点一下已完成卡片，直接跳回页面并秒开本地缓存的双语字幕。
-
-## 核心工程机制
+## 详细功能
 
 ### 词级 JSON3 毫秒同步（实测平均偏差 12 ms）
 
-YouTube 播放器在开启机翻时常请求带 `tlang=...` 的字幕地址，而外部直接拉取基础地址又容易收到 200 空体。插件在页面 `MAIN` 世界拦截播放器原生字幕请求，保留原有鉴权参数并去掉 `tlang`，直接恢复原始英文词级毫秒 `json3` 轨，同时兼容 `srv3` / XML 和现代 `get_panel` 毫秒同步表兜底。渲染层使用 `requestVideoFrameCallback`（`metadata.mediaTime`）按帧对齐，并加上逐条内容校验防止模型编号连续但译文错位。
+YouTube 播放器开着机翻时经常会请求带 `tlang=...` 的字幕地址，而外部直接抓基础地址又很容易拿到 200 空体。插件在页面 `MAIN` 世界拦截播放器原生字幕请求，保留原有鉴权参数并去掉 `tlang`，直接恢复原始英文词级毫秒 `json3` 轨，同时兼容 `srv3` / XML 与现代 `get_panel` 毫秒同步表兜底。
+
+字幕层通过 `requestVideoFrameCallback`（`metadata.mediaTime`）按视频渲染帧同步，并带 RAF 回退，暂停恢复、`1x` 到 `2x` 倍速和拖动进度条都能紧跟画面；再叠一层逐条内容对齐校验，防止模型编号连续但译文串行。
 
 在一条 155 秒的真实英文视频上实测全片 71 次换句：相对原生英文 CC 平均偏差 12 ms，最大偏差 161 ms，没有超过 400 ms 的条目。
 
 ### Netflix 级单行短句断句
 
-词间超过 300 ms 的真实停顿会作为 `pauseBeforeMs` 传给模型，并配合五条断句约束：按完整意群断句、中文单行控制在 12–18 字、精炼 `um / uh / you know` 等口水词、按中文自然语序组织、句尾去掉多余的逗号和句号（保留问号和感叹号）。后处理只在强标点、从句连词和真实语音停顿处切分，不在中文的/了/把/在/以及/和或英文虚词后悬空切断，并自动合并少于 5 字且短于 1.2 秒的孤儿碎尾（不跨长静音）。
+词间超过 300 ms 的真实语音停顿会作为 `pauseBeforeMs` 传给模型，同时写入五条影视字幕断句约束：按完整意群断句、中文单行控制在 12 到 18 字、精炼 `um / uh / you know` 这类无意义口水词、按中文自然语序组织，并且句尾去掉多余的逗号和句号（只保留问号和感叹号）。
 
-### 极简 `{i,z}` 协议与播放点优先 3 路并发（基准提速约 5.9 倍）
+后处理只在强标点、从句连词和真实停顿处切分，不在中文的/了/把/在/以及/和或英文虚词后悬空切断，并自动把少于 5 字且短于 1.2 秒的孤儿碎尾并回合理邻句（不跨长静音）。
 
-既然每条输入锚点已经锁定，不再让模型把整片英文原样抄写一遍：通过 `streamGenerateContent?alt=sse` 只流式输出极简的 `{ i, z }`（锚点编号与中文译文），英文行直接复用轻量规整后的原词轨。分段器先围绕当前播放位置切出 1.5 分钟首屏块快速出字，其余按 3–4 分钟分块、携带前后 2–3 句只读上下文重叠，以 3 路受控并发跑完。
+### 极简 `{i,z}` 协议与 3 路受控并发（基准提速约 5.9 倍）
 
-在 15 分钟 450 句的合成基准测试中（同等模拟 SSE 吞吐）：输出字符减少 69.1%（`34,438` 降至 `10,635`），Token 减少 58.1%（`10,805` 降至 `4,525`，按 `o200k_base` 计数），第 8 分钟中途点击首句耗时由 9.23 秒降至 0.31 秒，整片完成耗时由 17.25 秒降至 2.90 秒（约 5.9 倍）。
+既然每条输入锚点已经锁定，就不必让模型把整片英文原样再抄一遍。插件通过 `streamGenerateContent?alt=sse` 只流式吐出极简的 `{ i, z }`（锚点编号与中文译文），英文行直接复用轻量规整后的原词级字幕轨。
 
-### 限流退避与关页后台续跑
+分段时会先围绕当前播放位置切出 1.5 分钟首屏块优先发出，其余部分按 3 到 4 分钟分块、附带前后 2 到 3 句只读上下文重叠，以 3 路受控并发跑完。
 
-- 报错时脱敏保留 Google 原始 `error.message`（绝不泄露 Key），一眼分清 `limit: 0` 未绑计费、日配额 RPD 耗尽还是临时 RPM 限流。
-- 遇到 HTTP 429 或 503 时，自动将并发降为 1，按官方 `RetryInfo.retryDelay` / `Retry-After` 或指数退避重试；主模型持续拥堵时自动从账号可用目录切换备选模型。单块最终失败仅保留该块原文，不把整条视频清零。
-- 精翻任务跑在 MV3 Service Worker 队列中，带活跃期心跳保活、`chrome.storage.local` 进度快照、`AbortController` 即时取消、切回页面自动认领（`ATTACH_TRANSLATION`）、本机 IndexedDB 500 条 LRU 缓存与一键导出 `.srt`。
+在 15 分钟 450 句的合成基准测试中（同等模拟 SSE 吞吐）：输出字符减少 69.1%（`34,438` 降至 `10,635`），Token 减少 58.1%（`10,805` 降至 `4,525`，按 `o200k_base` 计数），第 8 分钟中途点击的首句耗时从 9.23 秒降到 0.31 秒，整片耗时从 17.25 秒降到 2.90 秒（约 5.9 倍）。
+
+### 关页后台续跑、限流退避与本地缓存
+
+- 翻译任务跑在 MV3 Service Worker 队列里，活跃期带心跳保活并把进度持久化到 `chrome.storage.local`。点完精翻可以直接关掉当前 YouTube 标签页，在弹窗里看实时进度、随时通过 `AbortController` 取消任务，中途重新打开视频也能无缝认领正在跑的进度。
+- 翻完的字幕自动存进本机 IndexedDB（上限 500 条 LRU）。在弹窗点击已翻译完的视频卡片，会直接切回或新开对应 YouTube 页面并 0 请求秒开双语字幕，浮层菜单里也支持一键导出双语、纯中文或仅英文的标准 `.srt`。
+- 报错时脱敏保留 Google 原始 `error.message`（绝不泄露 Key），一眼看清是 `limit: 0` 未绑计费、日配额用完还是临时 RPM 限流。遇到 HTTP 429 或 503 时，自动将并发降为 1，按官方 `RetryInfo.retryDelay` / `Retry-After` 或指数退避重试；主模型持续拥堵时自动从账号 `/v1beta/models` 列表切换备选模型，单块失败也只保留该块原文而不清零整片。
 
 ### 0% 全透明无框与自适应字号
 
-默认背景透明度为 0%，去掉厚卡片和毛玻璃遮挡，靠细黑轮廓与双层柔影保证在纯白 PPT 或代码画面上依然清晰；浮层提供 0% / 45% / 75% 三档快捷底色与滑块微调。`ResizeObserver` 按播放器宽高自动缩放字号（`min(宽 × 2.5%, 高 × 4.5%) × 用户倍率`），在迷你窗、默认窗、剧场和全屏下保持合适比例。
+默认背景透明度是 0%，没有厚卡片和毛玻璃遮挡，靠细黑轮廓与双层柔影在暗色画面和纯白 PPT 代码页上都能看清；浮层里提供 0% / 45% / 75% 三档快捷底色和滑块微调。`ResizeObserver` 会按播放器宽高自动缩放字号，在迷你窗、默认窗、剧场模式和全屏下都保持顺眼比例。
 
-| 纯白代码画面可读性（0% 无底） | Popup 后台任务中心 |
-|---|---|
-| ![纯白画面字幕可读性](./docs/screenshots/player-light-legibility.png) | ![Popup 任务中心](./docs/screenshots/popup-task-center.png) |
+![暗色画面全透明双语字幕与浮层菜单](./docs/screenshots/player-dark-transparent.png)
 
-## 权限与 API Key 数据去向
+![纯白代码画面字幕可读性](./docs/screenshots/player-light-legibility.png)
 
-- **直连官方接口**：所有翻译请求均从本地扩展 Service Worker 通过 `x-goog-api-key` 请求头直连 `https://generativelanguage.googleapis.com`，没有中转服务器，没有统计埋点。
-- **纯本地存储**：API Key 仅保存在本机 `chrome.storage.local`（不写入 `storage.sync`），精翻字幕缓存保存在本机 IndexedDB。
-- **最小化权限**：
-  - `storage`：保存本机偏好设置与后台任务快照。
-  - `host_permissions`：仅包含 `https://www.youtube.com/*` 与 `https://generativelanguage.googleapis.com/*`，不申请 `<all_urls>` 或 `tabs` 权限。
+![Popup 后台任务中心](./docs/screenshots/popup-task-center.png)
 
-安全问题反馈见 [SECURITY.md](./SECURITY.md)。
+### 权限与数据去向
 
-## 本地开发
+- 浏览器直连 Google 官方接口：所有翻译请求都从本地扩展 Service Worker 通过 `x-goog-api-key` 请求头直连 `https://generativelanguage.googleapis.com`，没有中转服务器，没有统计埋点。
+- 纯本地存储：API Key 只存在本机 `chrome.storage.local`（不写入 `storage.sync`），字幕缓存只存在本机 IndexedDB。
+- 最小化权限：清单只声明 `storage`，以及 `https://www.youtube.com/*` 与 `https://generativelanguage.googleapis.com/*` 两个域名，不申请 `<all_urls>` 或 `tabs` 权限。
 
-```bash
-npm ci                # 按锁文件安装依赖
-npm run typecheck     # TypeScript 类型检查
-npm test              # 运行全部 261 项单元测试
-npm run build         # 开发构建（含本地未打包静默热重载）
-npm run build:release # 干净发布构建（剔除开发热重载）
-```
+安全问题反馈方式见 [SECURITY.md](./SECURITY.md)，本地开发与测试命令（`npm run typecheck`、`npm test`、`npm run build`）见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-仓库地址：[https://github.com/imfishink/youtube-ai-subtitles](https://github.com/imfishink/youtube-ai-subtitles)  
-参与贡献：[CONTRIBUTING.md](./CONTRIBUTING.md) · 开源协议：[MIT](./LICENSE)
+## FAQ
+
+<details>
+<summary>打开每个 YouTube 视频都会自动翻译、悄悄扣额度吗？</summary>
+
+不会。平时刷 YouTube 插件完全静默，不发任何请求；只有你手动点 `✦ AI 精翻` 或按 `Alt+T` 才会开始翻译。已经翻过的视频会直接读本机 IndexedDB 缓存，不会重复扣费。
+</details>
+
+<details>
+<summary>点完精翻之后关掉当前视频标签页，翻译会中断吗？</summary>
+
+不会。翻译任务跑在后台 Service Worker 队列里，关掉当前页面也会继续跑完并自动存进缓存。点右上角插件图标就能看实时进度，翻完后点一下卡片直接跳回去看。
+</details>
+
+<details>
+<summary>测试连接时报错 HTTP 429 并出现 limit: 0 怎么办？</summary>
+
+`limit: 0` 通常代表这个 API Key 所属的 Google Cloud 项目还没有绑定计费账号，或者当前选中的模型（比如 `gemini-4-neon`）不支持免费层。可以打开 [Google AI Studio Rate Limits](https://aistudio.google.com/rate-limit) 确认项目档位，或者直接点一下测试连接让插件自动匹配可用模型。
+</details>
+
+<details>
+<summary>完全没有原生字幕的视频能翻译吗？</summary>
+
+当前版本还不支持。为了保持纯前端零后端、不折腾音频下载，插件只处理 YouTube 自带人工字幕、自动生成字幕或转写面板的视频。检测到没有原生字幕时会灰显提示，不会浪费 API 额度。
+</details>
+
+<details>
+<summary>npm run build 和 npm run build:release 有什么区别？</summary>
+
+`npm run build` 是本地开发模式，会写入 `dist/build-meta.json` 并启用未打包热重载；日常自用或打包分享请使用 `npm run build:release`，它会自动剔除所有开发热重载代码和元文件。
+</details>
+
+<details>
+<summary>我的 Gemini API Key 会上传到别的地方吗？</summary>
+
+不会。Key 只保存在你本机浏览器的 `chrome.storage.local` 中，不同步到云端，不拼在 URL 参数里，也只通过请求头直接发给 Google 官方 API。
+</details>
+
+## 开源许可
+
+本项目基于 [MIT License](./LICENSE) 开源。
