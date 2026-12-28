@@ -86,17 +86,28 @@ describe('字幕样式', () => {
   });
 
   it.each([
-    [420, 236, 1, 12, 10, 16, 52],
-    [854, 480, 1, 21.4, 15.4, 21.6, 52.8],
-    [1440, 720, 1, 32.4, 23.3, 32.4, 76],
-    [1920, 1080, 1, 48, 34.6, 46, 76],
-    [405, 720, 1, 12, 10, 32.4, 76],
-    [1920, 1080, 1.5, 56, 40, 46, 76],
-    [1440, 720, 0.75, 24.3, 17.5, 32.4, 76],
+    [420, 236, 1, 12, 10, 16, 54],
+    [854, 480, 1, 21.4, 15.4, 24, 54],
+    [1440, 720, 1, 32.4, 23.3, 36, 76],
+    [1920, 1080, 1, 48, 34.6, 54, 76],
+    [405, 720, 1, 12, 10, 16, 76],
+    [1920, 1080, 1.5, 56, 40, 54, 76],
+    [1440, 720, 0.75, 24.3, 17.5, 36, 76],
   ])('%d × %d 在倍率 %s 下的双语字号与边距', (w, h, scale, zhPx, enPx, hidden, visible) => {
     const metrics = computeResponsiveSubtitleMetrics(w, h, scale);
     expect(metrics).toMatchObject({ zhPx, enPx });
     expect(metrics.bottomHidden).toBeCloseTo(hidden);
     expect(metrics.bottomVisible).toBeCloseTo(visible);
   });
+});
+
+it.each([
+  [1280, 720, 0, 36, 76],
+  [640, 900, 0.1, 54, 112],
+  [1920, 1080, -1, 22, 44],
+  [1280, 720, 2, 598, 638],
+  [3840, 2160, NaN, 60, 76],
+  [7680, 4320, -1, 0, 0],
+])('播放器 %d × %d 偏移 %s 按有效高度计算并限制范围', (w, h, ratio, bottomHidden, bottomVisible) => {
+  expect(computeResponsiveSubtitleMetrics(w, h, 1, ratio)).toMatchObject({ bottomHidden, bottomVisible });
 });

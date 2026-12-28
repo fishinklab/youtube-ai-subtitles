@@ -1,10 +1,11 @@
-import { DEFAULT_SETTINGS, normalizeFontScale } from '../shared/settings';
+import { DEFAULT_SETTINGS, normalizeBottomOffset, normalizeFontScale } from '../shared/settings';
 import type { SubtitleMode, TranslatedCue, UserSettings } from '../shared/types';
 
-export type SubtitlePreferences = Pick<UserSettings, 'mode' | 'fontScale' | 'backgroundOpacity' | 'chineseFirst'>;
+export type SubtitlePreferences = Pick<UserSettings, 'mode' | 'bottomOffsetRatio' | 'fontScale' | 'backgroundOpacity' | 'chineseFirst'>;
 
 export const DEFAULT_PREFERENCES: SubtitlePreferences = {
   mode: DEFAULT_SETTINGS.mode,
+  bottomOffsetRatio: DEFAULT_SETTINGS.bottomOffsetRatio,
   fontScale: DEFAULT_SETTINGS.fontScale,
   backgroundOpacity: DEFAULT_SETTINGS.backgroundOpacity,
   chineseFirst: DEFAULT_SETTINGS.chineseFirst,
@@ -16,14 +17,20 @@ export const BACKGROUND_PRESETS = [
   { label: '深底', opacity: 0.75 },
 ] as const;
 
-export function computeResponsiveSubtitleMetrics(width: number, height: number, fontScale: number) {
+export function computeResponsiveSubtitleMetrics(width: number, height: number, fontScale: number, bottomOffsetRatio = 0) {
   const baseZh = Math.min(width * 0.025, height * 0.045);
   const zhPx = Math.min(56, Math.max(12, Math.round(baseZh * fontScale * 10) / 10));
+  const effectiveHeight = Math.min(height, width * 9 / 16);
+  const defaultBottomHidden = Math.max(16, Math.min(60, Math.round(effectiveHeight * 0.05)));
+  const defaultBottomVisible = Math.max(defaultBottomHidden, Math.max(54, Math.min(76, Math.round(height * 0.11))));
+  const offsetPx = Math.round(normalizeBottomOffset(bottomOffsetRatio) * effectiveHeight);
+  const bottom = (base: number) => Math.min(height, Math.max(0, base + offsetPx));
   return {
     zhPx,
     enPx: Math.min(40, Math.max(10, Math.round(zhPx * 0.72 * 10) / 10)),
-    bottomHidden: Math.min(46, Math.max(16, height * 0.045)),
-    bottomVisible: Math.min(76, Math.max(52, height * 0.11)),
+    effectiveHeight,
+    bottomHidden: bottom(defaultBottomHidden),
+    bottomVisible: bottom(defaultBottomVisible),
   };
 }
 
@@ -40,6 +47,7 @@ export function updatePreferences(
   const { mode, fontScale, backgroundOpacity, chineseFirst } = { ...current, ...patch };
   return {
     mode: Object.hasOwn(SUBTITLE_MODE_LABELS, mode) ? mode : current.mode,
+    bottomOffsetRatio: normalizeBottomOffset(patch.bottomOffsetRatio ?? current.bottomOffsetRatio),
     fontScale: Number.isFinite(fontScale) ? normalizeFontScale(fontScale) : current.fontScale,
     backgroundOpacity: Number.isFinite(backgroundOpacity)
       ? Math.min(0.95, Math.max(0, backgroundOpacity)) : current.backgroundOpacity,

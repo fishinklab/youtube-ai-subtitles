@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Readonly<UserSettings> = Object.freeze({
   customModel: '',
   mode: 'bilingual',
   fontScale: 1,
+  bottomOffsetRatio: 0,
   backgroundOpacity: 0,
   chineseFirst: true,
   apiKey: '',
@@ -23,6 +24,10 @@ let memorySettings: Partial<UserSettings> = {};
 
 export function normalizeFontScale(scale: number): number {
   return Math.min(1.5, Math.max(0.75, Math.round(scale * 20) / 20));
+}
+
+export function normalizeBottomOffset(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(-0.03, Math.min(0.78, value)) : 0;
 }
 
 type Style = Pick<UserSettings, 'fontScale' | 'backgroundOpacity'>;
@@ -43,7 +48,7 @@ export async function loadWithStyleMigration<T extends Style>(
   if (legacy) {
     await storage.set({ styleVersion: 2, fontScale, backgroundOpacity });
   }
-  return { ...defaults, ...stored, fontScale, backgroundOpacity };
+  return { ...defaults, ...stored, fontScale, backgroundOpacity, bottomOffsetRatio: normalizeBottomOffset(stored.bottomOffsetRatio) };
 }
 
 export async function loadSettings(

@@ -14,7 +14,7 @@ import type {
 import { resumeVideo } from './resume';
 import { ControlBar } from './control-bar';
 import { Popover } from './popover';
-import { capturingClass, SubtitleLayer } from './subtitle-layer';
+import { capturingAttribute, SubtitleLayer } from './subtitle-layer';
 import { DEFAULT_PREFERENCES, safeSrtFilename, updatePreferences } from './subtitle-lookup';
 import type { SubtitlePreferences } from './subtitle-lookup';
 
@@ -39,7 +39,7 @@ let saveTimer: number | undefined;
 let temporaryMode: SubtitleMode | undefined;
 let lastTranslatedMode: Exclude<SubtitleMode, 'native'> = 'bilingual';
 
-const layer = new SubtitleLayer();
+const layer = new SubtitleLayer(bottomOffsetRatio => applyLocalPreferences({ bottomOffsetRatio }));
 const control = new ControlBar(onControlClick, () => void startTranslation(forceRetry));
 const menu = new Popover({ update: applyLocalPreferences, exportSrt, retranslate: () => void startTranslation(true) });
 
@@ -234,21 +234,21 @@ async function captureNativeCaptions(signal: AbortSignal): Promise<CaptionBridge
     return bridge('GET_NATIVE_CAPTIONS', signal);
   }
   if (cc.getAttribute('aria-pressed') === 'true') return bridge('GET_NATIVE_CAPTIONS', signal);
-  owner.classList.add(capturingClass);
+  owner.setAttribute(capturingAttribute, '1');
   let manuallyChanged = false;
   const onClick = (event: MouseEvent) => {
     if (event.isTrusted && event.target instanceof Element && event.target.closest('.ytp-subtitles-button')) {
       manuallyChanged = true;
-      owner.classList.remove(capturingClass);
+      owner.removeAttribute(capturingAttribute);
     }
   };
   const restore = () => {
     owner.removeEventListener('click', onClick, true);
-    if (manuallyChanged || !owner.classList.contains(capturingClass)) return;
+    if (manuallyChanged || !owner.hasAttribute(capturingAttribute)) return;
     const button = cc.isConnected ? cc : readVideoId() === capturingVideo
       ? owner.querySelector<HTMLButtonElement>('.ytp-subtitles-button') : null;
     if (button?.getAttribute('aria-pressed') === 'true') button.click();
-    owner.classList.remove(capturingClass);
+    owner.removeAttribute(capturingAttribute);
   };
   owner.addEventListener('click', onClick, true);
   signal.addEventListener('abort', restore, { once: true });

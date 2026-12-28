@@ -11,8 +11,12 @@ async function readBuildId(url: string): Promise<string | undefined> {
   }
 }
 
-export function startDevReload(hasActiveJobs: () => boolean) {
+declare const __DEV_BUILD_ID__: string;
+
+export function startDevReload(hasActiveJobs: () => boolean, builtId?: string) {
   if ('update_url' in chrome.runtime.getManifest()) return;
+  // 休眠期间磁盘可能已更新，基线必须来自当前运行的脚本。
+  const baseline = builtId ?? __DEV_BUILD_ID__;
   const url = chrome.runtime.getURL('build-meta.json');
   let timer: ReturnType<typeof setInterval> | undefined;
   let pendingReload = false;
@@ -25,19 +29,19 @@ export function startDevReload(hasActiveJobs: () => boolean) {
     chrome.runtime.reload();
   }
 
-  void readBuildId(url).then(initialBuildId => {
-    if (!initialBuildId) return;
-    timer = setInterval(async () => {
-      if (pendingReload) return checkPendingReload();
-      if (reading) return;
-      reading = true;
-      const buildId = await readBuildId(url);
-      reading = false;
-      if (buildId && buildId !== initialBuildId) {
-        pendingReload = true;
-        checkPendingReload();
-      }
-    }, 2000);
-  });
+  async function checkNow() {
+    if (pendingReload) return checkPendingReload();
+    if (reading) return;
+    reading = true;
+    const buildId = await readBuildId(url);
+    reading = false;
+    if (buildId && buildId !== baseline) {
+      pendingReload = true;
+      checkPendingReload();
+    }
+  }
+
+  timer = setInterval(checkNow, 2000);
+  void checkNow();
   return checkPendingReload;
 }

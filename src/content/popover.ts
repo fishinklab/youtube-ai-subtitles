@@ -4,7 +4,7 @@ import type { PanelState, SubtitleMode } from '../shared/types';
 
 const styles = `
   :host { all: initial; position: absolute; top: clamp(12px, calc(100% - 360px), 74px); right: min(26px, 5%);
-    bottom: 12px; pointer-events: none; z-index: 60;
+    bottom: 12px; pointer-events: none; z-index: 1001;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f1f5f9; }
   [hidden] { display: none !important; }
   button { cursor: pointer; font: inherit; color: inherit; }

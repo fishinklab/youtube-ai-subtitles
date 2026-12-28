@@ -49,6 +49,7 @@ export interface UserSettings {
   customModel?: string;
   mode: SubtitleMode;
   fontScale: number;
+  bottomOffsetRatio: number;
   backgroundOpacity: number;
   chineseFirst: boolean;
 }

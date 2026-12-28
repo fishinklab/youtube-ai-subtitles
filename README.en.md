@@ -57,9 +57,9 @@ In a 15-minute synthetic benchmark (450 cues, fixed simulated SSE throughput): o
 - Completed tracks are cached locally in IndexedDB (500-video LRU). Clicking a finished video in the popup opens or focuses the tab with instant cached bilingual subtitles and 0 new API calls. Standard `.srt` export is available in bilingual, Chinese-only, and English-only modes.
 - Raw Google `error.message` details are sanitized (never leaking API keys) so `limit: 0`, daily RPD limits, and transient RPM limits are easy to tell apart. On HTTP 429 or 503, concurrency drops to 1, honoring official `RetryInfo.retryDelay` / `Retry-After` headers or exponential backoff, with automatic fallback to another available model from `/v1beta/models` if congestion persists.
 
-### Frameless Transparency and Adaptive Scaling
+### Frameless Transparency, Adaptive Scaling, and Drag-to-Position
 
-Background opacity defaults to `0%` with fine outline shadows so subtitles stay legible on both dark scenes and pure-white slides. Quick presets (`0%` / `45%` / `75%`) and a `0%` to `95%` slider live inside the player popover, and `ResizeObserver` scales font sizes proportionally across miniplayer, default, theater, and fullscreen sizes.
+Background opacity defaults to `0%` with fine outline shadows so subtitles stay legible on both dark scenes and pure-white slides. Quick presets (`0%` / `45%` / `75%`) and a `0%` to `95%` slider live inside the player popover, and `ResizeObserver` scales font sizes proportionally across miniplayer, default, theater, and fullscreen sizes. Playback stays completely frameless by default; hover over the subtitles to drag their vertical position freely (handy when a video has burned-in captions), and click the top-right reset icon to snap back to the standard 5% bottom margin while persisting your relative height across window sizes and fullscreen.
 
 ![Dark scene popover and transparent subtitles](./docs/screenshots/player-dark-transparent.png)
 

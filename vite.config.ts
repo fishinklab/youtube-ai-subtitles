@@ -24,8 +24,12 @@ export default defineConfig(({ command, mode }) => {
 
   const popup = mode === 'popup';
   const release = process.env.RELEASE_BUILD === '1';
+  const buildId = mode === 'background' && !release ? randomUUID() : undefined;
   return {
-    define: { 'process.env.RELEASE_BUILD': JSON.stringify(release ? '1' : '0') },
+    define: {
+      'process.env.RELEASE_BUILD': JSON.stringify(release ? '1' : '0'),
+      ...(buildId ? { __DEV_BUILD_ID__: JSON.stringify(buildId) } : {}),
+    },
     publicDir: false,
     build: {
       outDir,
@@ -66,7 +70,6 @@ export default defineConfig(({ command, mode }) => {
           }
           return;
         }
-        const buildId = `${Date.now()}-${randomUUID()}`;
         writeFileSync(meta + '.tmp', JSON.stringify({ buildId, devReload: true }));
         renameSync(meta + '.tmp', meta);
       },
